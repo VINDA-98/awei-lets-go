@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BluffGameTest {
-    private val sample = BluffTerm("阿月浑子", "也叫开心果。", "一种常见零食，正式名称有四个字。")
+    private val sample = BluffTerm("阿月浑子", "也叫开心果。")
 
     @Test
     fun resizingPreservesOneOfEachRole() {
@@ -36,7 +36,7 @@ class BluffGameTest {
     }
 
     @Test
-    fun onlySpiesSeeTheWordAndJudgeDetailsAreAvailableOnlyDuringDiscussion() {
+    fun allPlayersSeeTheSameTermAndOnlySpiesSeeItsMeaning() {
         var round = BluffRound.deal(
             BluffSetup(players = 7, guessers = 2, spies = 2).named(1, "小张"),
             sample,
@@ -45,22 +45,21 @@ class BluffGameTest {
         for (seat in round.roles.indices) {
             val card = requireNotNull(round.cardForCurrentPlayer())
             assertTrue(round.judgeDetails().isEmpty())
-            if (card.role == BluffRole.Spy) {
-                assertEquals(sample.term, card.term)
-                assertEquals(sample.meaning, card.meaning)
-            } else {
-                assertEquals(sample.clue, card.clue)
-                assertNull(card.term)
-                assertNull(card.meaning)
-            }
+            assertEquals(round.roles[seat], card.role)
+            assertEquals(sample.term, card.term)
+            assertEquals(sample.meaning.takeIf { card.role == BluffRole.Spy }, card.meaning)
             round = round.advance(seat)
         }
 
         assertNull(round.cardForCurrentPlayer())
-        val details = round.judgeDetails().toMap()
-        assertEquals(sample.term, details["真词条"])
-        assertEquals(round.playersWithRole(BluffRole.Spy), details["卧底"])
-        assertEquals(round.playersWithRole(BluffRole.Guesser), details["大聪明"])
+        assertEquals(
+            mapOf(
+                "本局词条" to sample.term,
+                "卧底" to round.playersWithRole(BluffRole.Spy),
+                "大聪明" to round.playersWithRole(BluffRole.Guesser),
+            ),
+            round.judgeDetails().toMap(),
+        )
         assertTrue(round.startChoosing().judgeDetails().isEmpty())
     }
 
@@ -97,8 +96,8 @@ class BluffGameTest {
     fun theWordDeckDoesNotRepeatBeforeResetOrAcrossTheBoundary() {
         val terms = listOf(
             sample,
-            BluffTerm("王不留行", "石竹科植物麦蓝菜的成熟种子。", "名字像一句命令，实际和植物有关。"),
-            BluffTerm("海玻璃", "玻璃碎片经海浪磨圆后的样子。", "一种能在海边捡到的东西。"),
+            BluffTerm("王不留行", "石竹科植物麦蓝菜的成熟种子。"),
+            BluffTerm("海玻璃", "玻璃碎片经海浪磨圆后的样子。"),
         )
         val drawn = mutableListOf<String>()
         var seen = emptySet<String>()

@@ -58,8 +58,8 @@ internal enum class BluffRole(val title: String) {
 
 internal enum class BluffPhase { Deal, Discuss, Choose, Result }
 
-internal data class BluffTerm(val term: String, val meaning: String, val clue: String) {
-    fun isValid() = term.isNotBlank() && meaning.isNotBlank() && clue.isNotBlank() && term !in clue
+internal data class BluffTerm(val term: String, val meaning: String) {
+    fun isValid() = term.isNotBlank() && meaning.isNotBlank()
 }
 
 internal data class BluffSetup(
@@ -110,8 +110,7 @@ internal data class BluffSetup(
 
 internal data class BluffPlayerCard(
     val role: BluffRole,
-    val clue: String?,
-    val term: String?,
+    val term: String,
     val meaning: String?,
 )
 
@@ -130,17 +129,14 @@ internal data class BluffRound(
     fun cardForCurrentPlayer(): BluffPlayerCard? {
         if (phase != BluffPhase.Deal) return null
         val role = roles[cursor]
-        return when (role) {
-            BluffRole.Spy -> BluffPlayerCard(role, null, entry.term, entry.meaning)
-            else -> BluffPlayerCard(role, entry.clue, null, null)
-        }
+        return BluffPlayerCard(role, entry.term, entry.meaning.takeIf { role == BluffRole.Spy })
     }
 
     fun judgeDetails(): List<Pair<String, String>> {
         if (phase != BluffPhase.Discuss) return emptyList()
         return listOf(
             "卧底" to playersWithRole(BluffRole.Spy),
-            "真词条" to entry.term,
+            "本局词条" to entry.term,
             "大聪明" to playersWithRole(BluffRole.Guesser),
         )
     }
@@ -215,7 +211,7 @@ private class BluffStorage(private val context: Context) {
         runCatching {
             val deck = JSONArray(context.assets.open("bluff_terms.json").bufferedReader().use { it.readText() })
             List(deck.length()) { deck.getJSONObject(it).toTerm() }.also { entries ->
-                require(entries.size == 800 && entries.distinctBy(BluffTerm::term).size == 800)
+                require(entries.size == 2_000 && entries.distinctBy(BluffTerm::term).size == entries.size)
                 require(entries.all(BluffTerm::isValid))
             }
         }.getOrDefault(emptyList())
@@ -267,12 +263,11 @@ private class BluffStorage(private val context: Context) {
         return round
     }
 
-    private fun JSONObject.toTerm() = BluffTerm(getString("term"), getString("meaning"), getString("clue"))
+    private fun JSONObject.toTerm() = BluffTerm(getString("term"), getString("meaning"))
 
     private fun BluffTerm.toJson() = JSONObject()
         .put("term", term)
         .put("meaning", meaning)
-        .put("clue", clue)
 
     private fun JSONObject.toSetup(): BluffSetup {
         val names = getJSONArray("names")
@@ -423,7 +418,7 @@ fun BluffGame(onExit: () -> Unit) {
             onDismissRequest = { showRules = false },
             title = { Text("瞎掰王怎么玩") },
             text = {
-                Text("卧底知道真词条，瞎掰王根据同一条公开线索现编答案。大聪明听完发言和追问后交一份名单，选中的人全是卧底就赢。")
+                Text("所有人看到同一个词条。卧底还会看到真实释义，发言时要说出词条本来的意思。\n\n瞎掰王围绕词条编故事。大聪明听完发言后，选出说法最像真实释义的人。选中的人全是卧底就赢。")
             },
             confirmButton = { TextButton(onClick = { showRules = false }) { Text("知道了") } },
         )
@@ -503,7 +498,7 @@ private fun BluffSetupPage(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     BluffHeading("谁说的是真的？")
-                    BluffHint("大聪明听说法，卧底藏真话，其他人现场编。")
+                    BluffHint("同一个词条，卧底讲真意思，瞎掰王现场编。")
                 }
                 if (LocalDensity.current.fontScale < 1.4f) {
                     AweiCardArt(AweiArt.Bluff, Modifier.size(82.dp))
@@ -716,9 +711,9 @@ private fun BluffDealPage(
 @Composable
 private fun BluffFaceCard(card: BluffPlayerCard) {
     val (color, instruction) = when (card.role) {
-        BluffRole.Guesser -> AweiPalette.Lilac to "听大家的说法，找出拿到真词条的人。"
-        BluffRole.Spy -> AweiPalette.Lime to "记好真词条，然后和大家一样说一个版本。"
-        BluffRole.Bluffer -> AweiPalette.Sun to "根据公开线索编一个说法，尽量让大聪明相信你。"
+        BluffRole.Guesser -> AweiPalette.Lilac to "听完每个人的故事，找出讲得最像真实释义的人。"
+        BluffRole.Spy -> AweiPalette.Lime to "发言时用自己的话说出这个词条的真实意思。"
+        BluffRole.Bluffer -> AweiPalette.Sun to "围绕这个词条编个故事，讲得越像真的越好。"
     }
     GamePanel(color = color) {
         Column(
@@ -726,13 +721,11 @@ private fun BluffFaceCard(card: BluffPlayerCard) {
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
             BluffBadge(card.role.title)
-            if (card.term != null) {
-                Text("真正词条", style = MaterialTheme.typography.titleMedium)
-                Text(card.term, style = MaterialTheme.typography.headlineLarge)
-                card.meaning?.let { BluffHint(it) }
-            } else {
-                Text("公开线索", style = MaterialTheme.typography.titleMedium)
-                BluffHeading(card.clue.orEmpty())
+            Text("本局词条", style = MaterialTheme.typography.titleMedium)
+            Text(card.term, style = MaterialTheme.typography.headlineLarge)
+            card.meaning?.let {
+                Text("真实释义", style = MaterialTheme.typography.titleMedium)
+                Text(it, style = MaterialTheme.typography.bodyLarge)
             }
             BluffHint(instruction)
         }
@@ -754,9 +747,9 @@ private fun BluffDiscussPage(
         footer = { GameAction("发言结束，大聪明来猜", onChoose) },
     ) {
         GamePanel(color = AweiPalette.Sun) {
-            BluffBadge("公开线索")
-            BluffHeading(round.entry.clue)
-            BluffHint("轮流说你的答案，再补一个让人相信的细节。")
+            BluffBadge("本局词条")
+            BluffHeading(round.entry.term)
+            BluffHint("围绕这个词条轮流讲故事。大聪明听听谁说得最像真的。")
         }
         JudgePeekPanel(round.judgeDetails(), handoffLabel = "请先把手机交给裁判")
     }
@@ -785,7 +778,7 @@ private fun BluffChoosePage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("谁拿到了真词条？", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("谁说的是词条的真实意思？", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 BluffBadge("${round.chosen.size} / ${round.setup.target}")
             }
             BluffHint("把手机交给大聪明，商量后选 ${round.setup.target} 位。")
@@ -852,8 +845,9 @@ private fun BluffResultPage(
             }
         }
         GamePanel(color = AweiPalette.Sun) {
-            BluffBadge("真词条")
+            BluffBadge("本局词条")
             BluffHeading(round.entry.term)
+            Text("真实释义", style = MaterialTheme.typography.titleMedium)
             BluffHint(round.entry.meaning)
         }
         GamePanel {
