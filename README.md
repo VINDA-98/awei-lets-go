@@ -4,9 +4,11 @@
 
 ## 瞎掰王
 
-3–20 人。开局设置大聪明、卧底和瞎掰王的人数。全员看到同一个词条，只有卧底额外看到真实释义。瞎掰王围绕词条编故事，卧底用自己的话解释词条的真实意思，大聪明听完后选出说法最像真实释义的人。提交的人选全是卧底就获胜。
+3–20 人。设置大聪明、卧底和瞎掰王的人数后，把手机交给裁判。裁判可搜索或随机抽取内置词，选词时只展示词名。裁判也可为本局自定义词名和真实释义。选好后确认发牌。
 
-发牌结束后，裁判可按住查看卧底、本局词条和大聪明，松手即遮挡。结算后全员可以一起查看真实释义。内置 2000 条带释义的词条，当轮词库抽完前不会重复。
+全员看到同一个词条，只有卧底额外看到真实释义。瞎掰王围绕词条编故事，卧底用自己的话解释词条的真实意思，大聪明听完后选出说法最像真实释义的人。提交的人选全是卧底就获胜。
+
+发牌结束后，裁判可按住查看卧底、本局词条和大聪明，松手即遮挡。结算后全员可以一起查看真实释义。内置 2000 条带释义的词条，随机抽取优先推荐还没用过的词。
 
 ## 双队猜词
 
@@ -28,4 +30,6 @@
 
 ## 词库
 
-`app/src/main/assets/bluff_terms.json` 保存瞎掰王的词名与释义。`guess_terms.json` 保存猜词词条及范围提示。两份内置词库均可离线读取。成语和植物学例词可查阅 [《成语典》](https://dict.idioms.moe.edu.tw/search.jsp?la=0)、[植物智的阿月浑子条目](https://www.iplant.cn/info/Pistacia%20vera) 和 [王不留行条目](https://www.iplant.cn/info/Gypsophila%20vaccaria)。
+`app/src/main/assets/bluff_terms.json` 保存瞎掰王的词名与释义。`guess_terms.json` 保存猜词词条及范围提示。两份内置词库均可离线读取。
+
+词条释义参考了词典、博物馆和科普资料。[《成语典》](https://dict.idioms.moe.edu.tw/search.jsp?la=0) · [植物智的阿月浑子条目](https://www.iplant.cn/info/Pistacia%20vera) · [王不留行条目](https://www.iplant.cn/info/Gypsophila%20vaccaria) · [故宫博物院的龙鳞装条目](https://www.dpm.org.cn/lemmas/241751.html) · [香港天文台的雨幡洞条目](https://my.weather.gov.hk/sc/education/weather/clouds/00472-fallstreak-hole.html)

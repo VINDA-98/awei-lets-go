@@ -94,23 +94,35 @@ class BluffGameTest {
 
     @Test
     fun theWordDeckDoesNotRepeatBeforeResetOrAcrossTheBoundary() {
-        val terms = listOf(
-            sample,
-            BluffTerm("王不留行", "石竹科植物麦蓝菜的成熟种子。"),
-            BluffTerm("海玻璃", "玻璃碎片经海浪磨圆后的样子。"),
-        )
+        val terms = listOf(sample.term, "王不留行", "海玻璃")
         val drawn = mutableListOf<String>()
         var seen = emptySet<String>()
         val rng = Random(14)
         repeat(4) {
-            val (entry, used) = drawBluffTerm(terms, seen, drawn.lastOrNull(), rng)
-            drawn += entry.term
-            seen = used
+            val suggested = requireNotNull(suggestBluffTerm(terms, seen, drawn.lastOrNull(), null, rng))
+            drawn += suggested
+            seen = recordBluffTerm(terms, seen, suggested)
         }
 
         assertEquals(3, drawn.take(3).toSet().size)
         assertNotEquals(drawn[2], drawn[3])
         assertEquals(setOf(drawn[3]), seen)
+    }
+
+    @Test
+    fun aSuggestionDoesNotUseAWordUntilTheJudgeConfirms() {
+        val terms = listOf(sample.term, "王不留行", "海玻璃")
+        val seen = setOf("王不留行", "已下架的旧词")
+        val first = requireNotNull(suggestBluffTerm(terms, seen, "王不留行", null, Random(1)))
+        val other = requireNotNull(suggestBluffTerm(terms, seen, "王不留行", first, Random(1)))
+
+        assertNotEquals(first, other)
+        assertEquals(other, suggestBluffTerm(terms, seen, "王不留行", first, Random(1)))
+
+        val updated = recordBluffTerm(terms, seen, other)
+        assertEquals(setOf("王不留行", other), updated)
+        assertEquals(first, suggestBluffTerm(terms, updated, other, null, Random(1)))
+        assertNotEquals(first, suggestBluffTerm(terms, updated, other, first, Random(1)))
     }
 
     private fun dealAll(round: BluffRound): BluffRound =

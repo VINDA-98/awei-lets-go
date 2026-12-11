@@ -189,33 +189,39 @@ internal data class BluffRound(
     }
 }
 
-internal fun drawBluffTerm(
-    terms: List<BluffTerm>,
+internal fun suggestBluffTerm(
+    terms: List<String>,
     seen: Set<String>,
     previous: String?,
+    excluding: String?,
     random: Random = Random.Default,
-): Pair<BluffTerm, Set<String>> {
-    val unseen = terms.filterNot { it.term in seen }
-    if (unseen.isNotEmpty()) {
-        val entry = unseen.random(random)
-        return entry to (seen + entry.term)
-    }
-    val nextCycle = terms.filterNot { it.term == previous }.ifEmpty { terms }
-    val entry = nextCycle.random(random)
-    return entry to setOf(entry.term)
+): String? {
+    val choices = terms.filterNot { it == excluding }.ifEmpty { terms }
+    return choices.filterNot { it in seen }.ifEmpty {
+        choices.filterNot { it == previous }.ifEmpty { choices }
+    }.randomOrNull(random)
+}
+
+internal fun recordBluffTerm(terms: List<String>, seen: Set<String>, term: String): Set<String> {
+    val used = terms.filterTo(mutableSetOf()) { it in seen }
+    if (used.size == terms.size) used.clear()
+    used.add(term)
+    return used
 }
 
 private class BluffStorage(private val context: Context) {
     private val preferences = context.getSharedPreferences("bluff_game_v1", Context.MODE_PRIVATE)
-    private val terms: List<BluffTerm> by lazy {
+    private val terms: Map<String, BluffTerm> by lazy {
         runCatching {
             val deck = JSONArray(context.assets.open("bluff_terms.json").bufferedReader().use { it.readText() })
             List(deck.length()) { deck.getJSONObject(it).toTerm() }.also { entries ->
                 require(entries.size == 2_000 && entries.distinctBy(BluffTerm::term).size == entries.size)
                 require(entries.all(BluffTerm::isValid))
-            }
-        }.getOrDefault(emptyList())
+            }.associateBy(BluffTerm::term)
+        }.getOrDefault(emptyMap())
     }
+
+    val termNames: List<String> by lazy { terms.keys.toList() }
 
     fun readSetup(): BluffSetup =
         runCatching { JSONObject(preferences.getString("setup", "") ?: "").toSetup() }
@@ -248,20 +254,35 @@ private class BluffStorage(private val context: Context) {
         editor.apply()
     }
 
-    fun newRound(setup: BluffSetup): BluffRound? {
-        if (terms.isEmpty()) return null
-        val previous = preferences.getString("last_term", null)
-        val seen = preferences.getStringSet("seen_terms", emptySet()).orEmpty()
-        val (entry, used) = drawBluffTerm(terms, seen, previous)
+    fun suggestTerm(excluding: String?): String? = suggestBluffTerm(
+        terms = termNames,
+        seen = seenTerms(),
+        previous = preferences.getString("last_term", null),
+        excluding = excluding,
+    )
+
+    fun newLibraryRound(setup: BluffSetup, term: String): BluffRound? =
+        terms[term]?.let { createRound(setup, it, fromLibrary = true) }
+
+    fun newCustomRound(setup: BluffSetup, term: String, meaning: String): BluffRound? {
+        val entry = BluffTerm(term.trim(), meaning.trim())
+        return entry.takeIf(BluffTerm::isValid)?.let { createRound(setup, it, fromLibrary = false) }
+    }
+
+    private fun createRound(setup: BluffSetup, entry: BluffTerm, fromLibrary: Boolean): BluffRound {
         val round = BluffRound.deal(setup, entry)
-        preferences.edit()
+        val editor = preferences.edit()
             .putString("setup", setup.toJson().toString())
             .putString("round", round.toJson().toString())
-            .putString("last_term", entry.term)
-            .putStringSet("seen_terms", used)
-            .apply()
+        if (fromLibrary) {
+            editor.putString("last_term", entry.term)
+                .putStringSet("seen_terms", recordBluffTerm(termNames, seenTerms(), entry.term))
+        }
+        editor.apply()
         return round
     }
+
+    private fun seenTerms() = preferences.getStringSet("seen_terms", emptySet()).orEmpty()
 
     private fun JSONObject.toTerm() = BluffTerm(getString("term"), getString("meaning"))
 
@@ -305,6 +326,7 @@ fun BluffGame(onExit: () -> Unit) {
     var setup by remember(storage) { mutableStateOf(storage.readSetup()) }
     var savedRound by remember(storage) { mutableStateOf(storage.readRound()) }
     var round by remember(storage) { mutableStateOf<BluffRound?>(null) }
+    var selectingTerm by rememberSaveable { mutableStateOf(false) }
     var shownSeat by remember { mutableStateOf<Int?>(null) }
     var showRules by remember { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
@@ -325,14 +347,16 @@ fun BluffGame(onExit: () -> Unit) {
         storage.saveRound(savedRound)
     }
 
-    fun startRound(config: BluffSetup) {
-        shownSeat = null
-        val nextRound = storage.newRound(config)
+    fun startRound(create: () -> BluffRound?) {
+        if (!selectingTerm) return
+        val nextRound = create()
         if (nextRound == null) {
             error = true
             return
         }
-        setup = config
+        selectingTerm = false
+        shownSeat = null
+        setup = nextRound.setup
         savedRound = nextRound
         round = nextRound
     }
@@ -341,6 +365,7 @@ fun BluffGame(onExit: () -> Unit) {
         val hadOpenCard = shownSeat != null
         shownSeat = null
         when {
+            selectingTerm -> selectingTerm = false
             hadOpenCard -> Unit
             round == null || round?.phase == BluffPhase.Result -> onExit()
             else -> confirmExit = true
@@ -354,7 +379,17 @@ fun BluffGame(onExit: () -> Unit) {
 
     BackHandler { goBack() }
     val active = round
-    if (active == null) {
+    if (selectingTerm) {
+        val selectionSetup = active?.setup ?: setup
+        BluffWordPicker(
+            terms = storage.termNames,
+            onBack = { selectingTerm = false },
+            onRules = rules,
+            onRandomTerm = storage::suggestTerm,
+            onStartBuiltIn = { term -> startRound { storage.newLibraryRound(selectionSetup, term) } },
+            onStartCustom = { term, meaning -> startRound { storage.newCustomRound(selectionSetup, term, meaning) } },
+        )
+    } else if (active == null) {
         BluffSetupPage(
             setup = setup,
             saved = savedRound,
@@ -368,7 +403,7 @@ fun BluffGame(onExit: () -> Unit) {
             onDiscard = { confirmDiscard = true },
             onStart = {
                 if (round == null) {
-                    if (savedRound == null) startRound(setup) else confirmReplace = true
+                    if (savedRound == null) selectingTerm = true else confirmReplace = true
                 }
             },
         )
@@ -407,7 +442,7 @@ fun BluffGame(onExit: () -> Unit) {
                     round = active,
                     onBack = onExit,
                     onRules = rules,
-                    onAgain = { if (round == active) startRound(active.setup) },
+                    onAgain = { if (round == active) selectingTerm = true },
                 )
             }
         }
@@ -418,7 +453,7 @@ fun BluffGame(onExit: () -> Unit) {
             onDismissRequest = { showRules = false },
             title = { Text("瞎掰王怎么玩") },
             text = {
-                Text("所有人看到同一个词条。卧底还会看到真实释义，发言时要说出词条本来的意思。\n\n瞎掰王围绕词条编故事。大聪明听完发言后，选出说法最像真实释义的人。选中的人全是卧底就赢。")
+                Text("裁判先从词库选词，也可以自定义词条和释义。确认后开始发牌。\n\n所有人看到同一个词条。卧底还会看到真实释义，发言时要说出词条本来的意思。瞎掰王围绕词条编故事。大聪明听完发言后，选出说法最像真实释义的人。选中的人全是卧底就赢。")
             },
             confirmButton = { TextButton(onClick = { showRules = false }) { Text("知道了") } },
         )
@@ -446,17 +481,19 @@ fun BluffGame(onExit: () -> Unit) {
         AlertDialog(
             onDismissRequest = close,
             title = { Text(if (replacing) "开新局？" else "放弃上一次进度？") },
-            text = { Text("上次中途保存的本局记录将被清除。") },
+            text = {
+                Text(if (replacing) "新一局开始发牌后，会替换上次保存的进度。" else "上次中途保存的本局记录将被清除。")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     close()
                     if (replacing) {
-                        startRound(setup)
+                        selectingTerm = true
                     } else {
                         storage.saveRound(null)
                         savedRound = null
                     }
-                }) { Text(if (replacing) "开新局" else "放弃进度") }
+                }) { Text(if (replacing) "去裁判选词" else "放弃进度") }
             },
             dismissButton = { TextButton(onClick = close) { Text("取消") } },
         )
@@ -489,7 +526,7 @@ private fun BluffSetupPage(
         title = "瞎掰王",
         onBack = onBack,
         onRules = onRules,
-        footer = { GameAction("开始发牌", onStart) },
+        footer = { GameAction("去裁判选词", onStart) },
     ) {
         GamePanel(color = AweiPalette.Sun) {
             Row(
@@ -833,7 +870,7 @@ private fun BluffResultPage(
         title = "瞎掰王 · 结果揭晓",
         onBack = onBack,
         onRules = onRules,
-        footer = { GameAction("原班人马，再来一局", onAgain) },
+        footer = { GameAction("原班人马，再选一词", onAgain) },
     ) {
         GamePanel(color = AweiPalette.Lime) {
             Column(
