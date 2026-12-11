@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.PartyTable" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#FAF9FD</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#6940D7</item>
+    </style>
+</resources>
