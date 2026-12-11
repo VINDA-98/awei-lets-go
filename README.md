@@ -30,6 +30,8 @@
 
 ## 词库
 
-`app/src/main/assets/bluff_terms.json` 保存瞎掰王的词名与释义。`guess_terms.json` 保存猜词词条及范围提示。两份内置词库均可离线读取。
+`app/src/main/assets/bluff_terms.json` 保存瞎掰王的词名与释义。释义先说清词义，再按需补一句来历、用途或场景，方便玩家用自己的话复述。`guess_terms.json` 保存猜词词条及范围提示。两份内置词库均可离线读取。
 
 词条释义参考了词典、博物馆和科普资料。[《成语典》](https://dict.idioms.moe.edu.tw/search.jsp?la=0) · [植物智的阿月浑子条目](https://www.iplant.cn/info/Pistacia%20vera) · [王不留行条目](https://www.iplant.cn/info/Gypsophila%20vaccaria) · [故宫博物院的龙鳞装条目](https://www.dpm.org.cn/lemmas/241751.html) · [香港天文台的雨幡洞条目](https://my.weather.gov.hk/sc/education/weather/clouds/00472-fallstreak-hole.html)
+
+「王不留行」的名字来历见古籍引文，词条所指的植物种子可查华中农业大学药用植物研究所资料。[《古今图书集成》所引《本草纲目》](https://upload.wikimedia.org/wikipedia/commons/b/b3/NLC892-411999021002-93688_%E6%AC%BD%E5%AE%9A%E5%8F%A4%E4%BB%8A%E5%9C%96%E6%9B%B8%E9%9B%86%E6%88%90_%E7%AC%AC3650%E5%86%8A.pdf#page=75) · [华中农业大学药用植物研究所的药材资料](https://imp.hzau.edu.cn/info/1056/1211.htm)
