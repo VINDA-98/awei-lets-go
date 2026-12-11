@@ -215,7 +215,7 @@ private class BluffStorage(private val context: Context) {
         runCatching {
             val deck = JSONArray(context.assets.open("bluff_terms.json").bufferedReader().use { it.readText() })
             List(deck.length()) { deck.getJSONObject(it).toTerm() }.also { entries ->
-                require(entries.size == 2_000 && entries.distinctBy(BluffTerm::term).size == entries.size)
+                require(entries.isNotEmpty() && entries.distinctBy(BluffTerm::term).size == entries.size)
                 require(entries.all(BluffTerm::isValid))
             }.associateBy(BluffTerm::term)
         }.getOrDefault(emptyMap())
